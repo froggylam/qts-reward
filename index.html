@@ -930,8 +930,13 @@ function applyPts(){
     + '<div style="font-weight:800;color:#5a3407;margin-bottom:10px">將為 <b>' + items.length + '</b> 位學生加減分</div>'
     + '<div class="fld"><label>' + T('pickReason') + '</label>'
     + (rs.length
-        ? '<select id="rsSel" size="6" style="width:100%;font-size:15px;padding:6px;border:3px solid #c98b2e;border-radius:10px;background:#fffdf5">' + opts + '</select>'
+        ? '<select id="rsSel" size="6" onchange="rsOtherToggle()" style="width:100%;font-size:15px;padding:6px;border:3px solid #c98b2e;border-radius:10px;background:#fffdf5">' + opts
+          + '<option value="__other__">✏️ 其他（自行輸入）…</option></select>'
         : '<div class="hint">' + T('noReason') + '</div>')
+    + '<div id="rsOtherBox" style="display:none;margin-top:8px">'
+    + '<input id="rsTxt" maxlength="40" placeholder="請輸入加分原因" '
+    + 'style="width:100%;font-size:15px;padding:9px;border:3px solid #c98b2e;border-radius:10px;background:#fffdf5">'
+    + '<div class="hint" style="margin-top:4px">呢個原因只會記入本次紀錄，唔會加入原因清單</div></div>'
     + '<div style="margin-top:8px"><button class="btn btnS btn3" onclick="openReasonEdit()">' + T('editReasons') + '</button></div></div>'
     + '<div class="foot"><div><button class="btn btn3" id="rsGo" onclick="submitPts()">確定</button> '
     + '<button class="btn" onclick="closePts()">取消</button></div></div>'
@@ -939,9 +944,21 @@ function applyPts(){
   document.body.appendChild(d);
 }
 function closePts(){ const d = document.getElementById('ptwrap'); if (d) d.remove(); }
+function rsOtherToggle(){
+  const sel = document.getElementById('rsSel'), box = document.getElementById('rsOtherBox');
+  if (!sel || !box) return;
+  const on = sel.value === '__other__';
+  box.style.display = on ? 'block' : 'none';
+  if (on) { const t = document.getElementById('rsTxt'); if (t) t.focus(); }
+}
 async function submitPts(){
   const sel = document.getElementById('rsSel');
-  const rsn = sel ? String(sel.value || '').trim() : '';
+  let rsn = sel ? String(sel.value || '').trim() : '';
+  if (rsn === '__other__') {
+    const t = document.getElementById('rsTxt');
+    rsn = t ? String(t.value || '').trim() : '';
+    if (!rsn) { toast('請輸入加分原因', true); if (t) t.focus(); return; }
+  }
   if (!rsn) { toast('請先選擇原因', true); return; }
   const items = window._PTSITEMS || [];
   if (SUBMITTING) { toast('正在處理，請稍等…'); return; }
@@ -1128,6 +1145,10 @@ let LOGALL = false, LOGQ = '';
 let LOGBAT = {};          // 已展開的批次
 let SUBMITTING = false;   // 一次加分提交中
 let SHOWVOID = false;     // 是否顯示已撤回紀錄
+let LOGMORE = 0;          // 加分紀錄已額外載入筆數
+let AUDMORE = 0;          // 操作紀錄已額外載入筆數
+let AUDLIST = [];         // 操作紀錄（前端快取）
+let LOADING_MORE = false;
 let PTSIN = {};                       // 表格內已輸入但未提交嘅分數（key: 班別-班號）
 function renderTab(){
   document.querySelectorAll('.tab').forEach(function(b){
@@ -1226,6 +1247,32 @@ function renderTab(){
         +   '<button class="btn btnS" style="background:#8e2f2f" title="刪除禮物" onclick="deleteGiftAsk(' + g.row + ',\'' + esc(g.name || '') + '\')">🗑️</button></td></tr>';
     });
     c.innerHTML = h + '</tbody></table></div><div style="margin-top:12px"><button class="btn btn3" onclick="editGift(0)">+ 新增禮物</button> <button class="btn btn2" onclick="autoTranslate()">🔤 自動翻譯全部</button></div>';
+  } else if (TAB === 'audit') {
+    if (!AUDLIST.length && ADMIN.audit && ADMIN.audit.length) AUDLIST = ADMIN.audit.slice(0);   // 先用已載入嘅 30 筆（0 秒）
+    let list = AUDLIST || [];
+    const audKnown = Number(ADMIN.auditTotal || 0);
+    const audTotal = Math.max(audKnown, list.length);
+    let h = '<div class="sechd">🗂️ 操作紀錄 <span class="badge">' + list.length + (list.length < audTotal ? ' / ' + audTotal : '') + '</span></div>'
+          + '<div class="hint" style="margin-bottom:8px">記錄所有管理動作（唔可以撤回，只作追溯）</div>';
+    if (!list.length) {
+      h += '<div class="hint">未有記錄</div>';
+    } else {
+      h += '<div class="tblwrap"><table class="rt"><thead><tr><th>時間</th><th>操作者</th><th>動作</th><th>對象</th><th class="full">細節</th></tr></thead><tbody>';
+      list.forEach(function (a) {
+        h += '<tr><td style="font-size:12px">' + esc(a.time) + '</td>'
+          + '<td style="font-size:12px">' + esc(String(a.who || '').split('@')[0]) + '</td>'
+          + '<td style="font-size:13px;font-weight:800">' + esc(a.action) + '</td>'
+          + '<td style="font-size:13px">' + esc(a.target) + '</td>'
+          + '<td class="full" style="text-align:left;font-size:12px;color:#a3803f">' + esc(a.detail) + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      if (!audKnown || list.length < audKnown) {
+        h += '<div style="margin-top:10px;text-align:center">'
+          + '<button class="btn btn3" style="padding:8px 18px" onclick="loadMore(\'audit\')">'
+          + '⬇️ 載入更多（已顯示 ' + list.length + (audKnown ? ' / ' + audKnown : '') + ' 筆）</button></div>';
+      }
+    }
+    c.innerHTML = h;
   } else {
     const kq = String(LOGQ || '').trim().toLowerCase();
     let lg = (ADMIN.logs || []);
@@ -1235,7 +1282,7 @@ function renderTab(){
                            || String(l.reason||'').toLowerCase().indexOf(kq) >= 0
                            || String(l.cls||'').toLowerCase().indexOf(kq) >= 0);
     const lgTotal = lg.length;
-    if (!LOGALL && lg.length > 30) lg = lg.slice(0, 30);        // 預設只顯示最近 30 筆
+    if (!LOGALL && !LOGMORE && lg.length > 30) lg = lg.slice(0, 30);   // 預設只顯示最近 30 筆
     let h = '<div class="sechd">📜 加分紀錄 <span class="badge">' + lg.length + (LOGALL ? '' : ' / ' + lgTotal) + '</span>'
       + (lgTotal > 30 ? '<button class="btn btnS btn3" style="margin-left:8px" onclick="LOGALL=!LOGALL;renderTab()">' + (LOGALL ? '只顯示最近 30 筆' : '顯示全部 (' + lgTotal + ')') + '</button>' : '')
       + (voidCount ? '<button class="btn btnS btn2" style="margin-left:8px" onclick="SHOWVOID=!SHOWVOID;renderTab()">' + (SHOWVOID ? '隱藏已撤回' : '顯示已撤回 (' + voidCount + ')') + '</button>' : '')
@@ -1286,9 +1333,43 @@ function renderTab(){
           + '<td class="act">' + (dead ? '' : '<button class="btn btnS" style="background:#8e2f2f;padding:5px 10px;font-size:12px" onclick="undoPointsAsk(' + (l.row || 0) + ',\'' + esc(l.name) + '\',' + (Number(l.points) || 0) + ')">' + T('undoBtn') + '</button>') + '</td></tr>';
       }
     });
+    const shown = LOGALL ? lg.length : ((!LOGMORE && lg.length > 30) ? 30 : lg.length);
     c.innerHTML = h + '</tbody></table></div>';
+    if (ADMIN.logTotal && shown < ADMIN.logTotal) {
+      c.innerHTML += '<div style="margin-top:10px;text-align:center">'
+        + '<button class="btn btn3" style="padding:8px 18px" onclick="loadMore(\'log\')">'
+        + '⬇️ 載入更多（已顯示 ' + shown + ' / ' + ADMIN.logTotal + ' 筆）</button>'
+        + '<div class="hint" style="margin-top:5px">只載入需要嘅紀錄，唔會拖慢開頁</div></div>';
+    }
   }
 }
+async function loadMore(kind){
+  if (LOADING_MORE) { toast('正在載入，請稍等…'); return; }
+  LOADING_MORE = true;
+  const isAud = kind === 'audit';
+  const off = isAud ? AUDMORE : LOGMORE;
+  try { busyOn('⏳ 載入中…約需 3 至 5 秒，請耐心等候（毋須重複點擊）'); } catch (e) {}
+  try {
+    const r = await api('admin.logs', { kind: isAud ? 'audit' : 'log', offset: off });
+    if (isAud) {
+      AUDLIST = AUDLIST.concat(r.list || []);
+      AUDMORE = r.nextOffset || (off + (r.list || []).length);
+      if (r.total) ADMIN.auditTotal = r.total;
+    } else {
+      ADMIN.logs = (ADMIN.logs || []).concat(r.list || []);
+      ADMIN.logTotal = r.total || ADMIN.logTotal;
+      LOGMORE = r.nextOffset || (off + (r.list || []).length);
+    }
+    toast('已載入 ' + ((r.list || []).length) + ' 筆');
+    renderTab();
+  } catch (e) {
+    toast('載入失敗：' + e.message, true);
+  } finally {
+    LOADING_MORE = false;
+    try { busyOff(); } catch (e) {}
+  }
+}
+
 async function addPts(cls, no, name){
   const v = prompt('為 ' + cls + ' ' + no + ' ' + name + ' 加分／扣分：\n（輸入正數加分，負數扣分）', '10');
   if (v === null) return;
