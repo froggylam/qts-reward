@@ -894,7 +894,8 @@ function renderStudentModal(){
   d.innerHTML = '<div class="modal"><div class="mbox" style="max-width:560px">'
     + '<h3>👩‍🎓 ' + esc(st.cls) + ' (' + st.no + ') ' + esc(s.chi || s.eng || '') + '</h3>'
     + '<div class="stat" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">'
-    + '<div><b>' + (s.points || 0) + '</b><span>現有積分</span></div>'
+    + '<div><b>' + (s.points || 0) + '</b><span>現時積分</span></div>'
+    + '<div><b style="color:#8a4a12">' + (s.acc === undefined ? (s.points || 0) : s.acc) + '</b><span>累計積分</span></div>'
     + '<div><b>' + (Number(s.frozen) || 0) + '</b><span>🔒 凍結</span></div>'
     + '<div><b>' + done + '</b><span>' + T('totalRedeemed') + '</span></div></div>'
     + '<div class="row2" style="gap:8px;margin-bottom:10px">'
@@ -1190,7 +1191,7 @@ function renderTab(){
           + (k ? ' <span class="badge" style="background:#8a4a12">搜尋：' + esc(SEARCH) + '</span>' : '') + '</div>';
     if (!list.length) { c.innerHTML = h + '<div class="hint">沒有符合嘅學生</div>'; return; }
     h += '<div class="tblwrap"><table class="rt ct"><thead><tr>' + (grp ? '' : '<th>組別</th>')
-      + '<th>班別</th><th>班號</th><th>姓名</th><th>積分</th><th class="hide-s">累計</th><th class="hide-s">綁定</th><th>加分</th></tr></thead><tbody>';
+      + '<th>班別</th><th>班號</th><th>姓名</th><th>現時積分</th><th class="hide-s">累計積分</th><th class="hide-s">綁定</th><th>加分</th></tr></thead><tbody>';
     list.forEach(s=>{
       h += '<tr>' + (grp ? '' : '<td data-label="組別" style="font-size:12px">' + esc(s.group) + '</td>')
         + '<td data-label="班別" style="font-size:13px">' + esc(s.cls) + '</td>'
