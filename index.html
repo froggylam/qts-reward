@@ -176,6 +176,8 @@ table.rt td{font-size:15.5px !important}
   .card{padding:15px 13px;border-width:6px;border-radius:20px;box-shadow:0 8px 0 #a36c1c,0 12px 24px rgba(0,0,0,.2)}
   .logo b{font-size:clamp(24px,9vw,34px);letter-spacing:1px;-webkit-text-stroke-width:5px}
   .logo span{letter-spacing:2px;font-size:11px}
+  .acc-s{display:none}
+  @media (max-width:620px){ .acc-s{display:block;line-height:1.2} }
   #cbar{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:9999;display:none;
         background:#ffe9a8;border:2px solid #c98b2e;color:#5a3407;font-weight:800;font-size:13px;
         padding:7px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
@@ -640,13 +642,13 @@ function renderStudent(reqs){
     const nm = gName(g), nt = gNote(g);
     const rdm = Number(g.redeemed || 0);
     rows += '<tr><td class="ico">' + iconHtml(g) + '</td>'
-      + '<td class="item lead" style="padding:8px">' + esc(nm)
-        + (rdm > 0 ? '<div><span class="times' + (rdm === maxRdm ? ' hot' : '') + '">'
-            + (rdm === maxRdm ? '🔥 ' : '✅ ') + T('redeemedN', { n: rdm }) + '</span></div>' : '')
-        + '</td>'
+      + '<td class="item lead" style="padding:8px">' + esc(nm) + '</td>'
       + '<td class="desc" data-label="' + T('thDesc') + '">' + esc(nt) + '</td>'
       + '<td class="cost" data-label="' + T('thCost') + '">' + g.cost + '</td>'
-      + '<td class="stock" data-label="' + T('thStock') + '">' + stockTxt + '</td>'
+      + '<td class="stock" data-label="' + T('thStock') + '">' + stockTxt
+      + (rdm > 0 ? '<div style="font-size:11px;color:#a3803f;margin-top:2px;white-space:nowrap">'
+          + (rdm === maxRdm ? '🔥 ' : '') + T('redeemedN', { n: rdm }) + '</div>' : '')
+      + '</td>'
       + '<td class="act">' + (can ? '<button class="btn" data-row="' + g.row + '" onclick="redeem(' + g.row + ')">' + T('thRedeem') + '</button>'
                      : '<button class="btn dis" disabled>' + (isPrev ? '👀 預覽' : (already ? T('pendingTag') : (Number(g.stock) > 0 ? T('notEnoughN', { n: Math.max(0, g.cost - avail) }) : T('soldOut')))) + '</button>') + '</td></tr>';
   });
@@ -1099,9 +1101,27 @@ async function loadAdmin(){
     return false;
   }
 }
+/* 開頁彈窗：仲有幾多個待批核兌換（用已收到嘅資料，零額外 API）*/
+function pendingPopup(n){
+  if (window._PPDONE) return;          // 每次開頁只彈一次（切分頁唔會再彈）
+  window._PPDONE = 1;
+  if (document.getElementById('ppwrap')) return;
+  const d = document.createElement('div');
+  d.id = 'ppwrap';
+  d.innerHTML = '<div class="modal"><div class="mbox" style="max-width:400px">'
+    + '<h3>🎁 兌換通知</h3>'
+    + '<div style="font-size:16px;font-weight:800;color:#5a3407;margin:8px 0 16px">你有 <b style="font-size:22px;color:#c0392b">' + n + '</b> 個兌換禮物申請</div>'
+    + '<div class="foot"><div>'
+    + '<button class="btn btn3" onclick="document.getElementById(\'ppwrap\').remove();TAB=\'pending\';renderTab()">查看待批核</button> '
+    + '<button class="btn" onclick="document.getElementById(\'ppwrap\').remove()">稍後</button>'
+    + '</div></div></div></div>';
+  document.body.appendChild(d);
+}
+
 function renderAdmin(){
   const stu = ADMIN.students, reqs = ADMIN.requests, logs = ADMIN.logs;
   const pending = reqs.filter(r=>r.state === '待批核');
+  setTimeout(function(){ if (pending.length) pendingPopup(pending.length); }, 350);   // 每次開頁只彈一次
   const binds = stu.filter(s=>s.bindState === '已批准');
   const real = stu.filter(s=>s.group !== TEST_GROUP);          // 測試群組唔計入學生總數
   const total = stu.reduce((a,s)=>a+(s.points||0),0);
@@ -1124,7 +1144,8 @@ function renderAdmin(){
     + gTabs + '</div>'
     + '<div class="tabs">'
     + tabBtn('pending','🎁 待批核 (' + pending.length + ')')
-    + tabBtn('gifts','🎀 禮物清單') + tabBtn('logs','📜 加分紀錄') + tabBtn('methods', T('methodTab')) + tabBtn('audit', T('auditTab')) + '</div>'
+    + tabBtn('gifts','🎀 禮物清單') + tabBtn('logs','📜 加分紀錄') + tabBtn('methods', T('methodTab')) + tabBtn('audit', T('auditTab'))
+    + tabBtn('redeems','🎁 兌換紀錄') + '</div>'
     + '<div style="margin:-2px 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
     +   '<button class="btn btn3 btnS" onclick="previewStudent()">👀 預覽學生版面</button>'
     +   (TAB.indexOf('g:') === 0 ? '<button class="btn btn3 btnS" onclick="applyPts()">✅ 一次加分</button> ' : '')
@@ -1169,7 +1190,7 @@ function renderTab(){
           + (k ? ' <span class="badge" style="background:#8a4a12">搜尋：' + esc(SEARCH) + '</span>' : '') + '</div>';
     if (!list.length) { c.innerHTML = h + '<div class="hint">沒有符合嘅學生</div>'; return; }
     h += '<div class="tblwrap"><table class="rt ct"><thead><tr>' + (grp ? '' : '<th>組別</th>')
-      + '<th>班別</th><th>班號</th><th>姓名</th><th>積分</th><th class="hide-s">綁定</th><th>加分</th></tr></thead><tbody>';
+      + '<th>班別</th><th>班號</th><th>姓名</th><th>積分</th><th class="hide-s">累計</th><th class="hide-s">綁定</th><th>加分</th></tr></thead><tbody>';
     list.forEach(s=>{
       h += '<tr>' + (grp ? '' : '<td data-label="組別" style="font-size:12px">' + esc(s.group) + '</td>')
         + '<td data-label="班別" style="font-size:13px">' + esc(s.cls) + '</td>'
@@ -1180,7 +1201,11 @@ function renderTab(){
         + (s.frozenBad ? ' <span title="凍結分數與申請紀錄不符，請按「🧮 重算凍結」" style="font-size:13px">⚠️</span>'
                        : (Number(s.frozen) > 0 ? ' <span title="有待處理申請" style="font-size:13px">🔒</span>' : ''))
         + '<div style="font-size:13.5px;color:#a3803f">' + esc(s.eng) + '</div></td>'
-        + '<td class="cost" data-label="積分">' + s.points + '</td>'
+        + '<td class="cost" data-label="積分">' + s.points
+        + '<div class="acc-s" style="font-size:11px;color:#8a4a12;font-weight:800">累計 ' + (s.acc === undefined ? s.points : s.acc) + '</div></td>'
+        + '<td class="hide-s" data-label="累計" style="font-weight:900;color:#8a4a12">' + (s.acc === undefined ? s.points : s.acc)
+        + ((Number(s.acc || 0) - Number(s.points || 0)) > 0 ? '<div style="font-size:11px;color:#a3803f;font-weight:400">已換 ' + (Number(s.acc) - Number(s.points)) + '</div>' : '')
+        + '</td>'
         + '<td class="hide-s" data-label="綁定" style="font-size:12px">' + (s.bindState ? esc(s.bindState) : '—')
         + (s.bindState === '已批准' ? ' <button class="btn btnS" style="background:#c0392b;padding:4px 8px;font-size:11px" onclick="unbindAsk(\'' + esc(s.cls) + '\',' + s.no + ')">' + T('unbind') + '</button>' : '') + '</td>'
         + '<td class="act"><input class="pin" type="number" step="1" inputmode="numeric" '
@@ -1247,6 +1272,36 @@ function renderTab(){
         +   '<button class="btn btnS" style="background:#8e2f2f" title="刪除禮物" onclick="deleteGiftAsk(' + g.row + ',\'' + esc(g.name || '') + '\')">🗑️</button></td></tr>';
     });
     c.innerHTML = h + '</tbody></table></div><div style="margin-top:12px"><button class="btn btn3" onclick="editGift(0)">+ 新增禮物</button> <button class="btn btn2" onclick="autoTranslate()">🔤 自動翻譯全部</button></div>';
+  } else if (TAB === 'redeems') {
+    if (!REDLIST.length && !window._REDLOADED) { loadRedeems(); return; }
+    let h = '<div class="sechd">🎁 兌換紀錄 <span class="badge">' + REDLIST.length
+          + (REDTOTAL && REDLIST.length < REDTOTAL ? ' / ' + REDTOTAL : '') + '</span></div>'
+          + '<div class="hint" style="margin-bottom:8px">只可以撤回「已批准」嘅兌換；撤回後積分會退回學生</div>';
+    if (!REDLIST.length) {
+      h += '<div class="hint">未有兌換紀錄</div>';
+    } else {
+      h += '<div class="tblwrap"><table class="rt"><thead><tr><th>時間</th><th>學生</th><th>禮物</th>'
+        + '<th>分數</th><th>狀態</th><th class="hide-s">處理時間</th><th>操作</th></tr></thead><tbody>';
+      REDLIST.forEach(function (r) {
+        const col = r.state === '已批准' ? '#2f8f3f' : (r.state === '待批核' ? '#c98b2e' : '#c0392b');
+        h += '<tr><td style="font-size:12px">' + esc(r.time) + '</td>'
+          + '<td class="lead" style="font-size:13px">' + esc(r.cls) + ' ' + r.no + ' ' + esc(r.name) + '</td>'
+          + '<td style="font-size:13px">' + esc(r.gift) + '</td>'
+          + '<td style="font-weight:900">' + r.cost + '</td>'
+          + '<td style="font-size:13px;font-weight:800;color:' + col + '">' + esc(r.state) + '</td>'
+          + '<td class="hide-s" style="font-size:12px">' + esc(r.done || '—') + '</td>'
+          + '<td class="act">' + (r.state === '已批准'
+              ? '<button class="btn btnS" style="background:#8e2f2f;padding:4px 9px;font-size:12px" onclick="undoRedeemAsk(' + r.row + ',\'' + esc(r.cls) + ' ' + r.no + ' ' + esc(r.name) + '\',\'' + esc(r.gift) + '\',' + r.cost + ')">撤回</button>'
+              : '') + '</td></tr>';
+      });
+      h += '</tbody></table></div>';
+      if (REDTOTAL && REDLIST.length < REDTOTAL) {
+        h += '<div style="margin-top:10px;text-align:center">'
+          + '<button class="btn btn3" style="padding:8px 18px" onclick="loadMoreRedeems()">'
+          + '⬇️ 載入更多（已顯示 ' + REDLIST.length + ' / ' + REDTOTAL + ' 筆）</button></div>';
+      }
+    }
+    c.innerHTML = h;
   } else if (TAB === 'audit') {
     if (!AUDLIST.length && ADMIN.audit && ADMIN.audit.length) AUDLIST = ADMIN.audit.slice(0);   // 先用已載入嘅 30 筆（0 秒）
     let list = AUDLIST || [];
@@ -1343,6 +1398,58 @@ function renderTab(){
     }
   }
 }
+let REDLIST = [], REDTOTAL = 0;
+
+async function loadRedeems(){
+  try { busyOn('⏳ 載入中…約需 3 至 5 秒，請耐心等候（毋須重複點擊）'); } catch (e) {}
+  try {
+    const r = await api('admin.redeems', { offset: 0 });
+    REDLIST = r.list || [];
+    REDTOTAL = r.total || REDLIST.length;
+    window._REDLOADED = 1;
+    renderTab();
+  } catch (e) {
+    toast('載入兌換紀錄失敗：' + e.message, true);
+  } finally { try { busyOff(); } catch (e) {} }
+}
+
+async function loadMoreRedeems(){
+  try { busyOn('⏳ 載入中…約需 3 至 5 秒'); } catch (e) {}
+  try {
+    const r = await api('admin.redeems', { offset: REDLIST.length });
+    REDLIST = REDLIST.concat(r.list || []);
+    REDTOTAL = r.total || REDTOTAL;
+    renderTab();
+  } catch (e) { toast('載入失敗：' + e.message, true); }
+  finally { try { busyOff(); } catch (e) {} }
+}
+
+function undoRedeemAsk(row, who, gift, cost){
+  ask('<b>撤回兌換</b><br><br>' + esc(who) + '<br>' + esc(gift) + '（' + cost + ' 分）<br><br>'
+    + '撤回後 <b>' + cost + ' 分會退回家長學生</b>，狀態改為「已撤回」。<br>確定嗎？',
+    async function(){
+      try {
+        busyOn('⏳ 處理中…約需 5 秒');
+        const r = await api('admin.undoRedeem', { row: row });
+        REDLIST = REDLIST.map(function (x) {
+          if (x.row === row) { x.state = '已撤回'; }
+          return x;
+        });
+        if (ADMIN && ADMIN.students) {
+          ADMIN.students.forEach(function (s2) {
+            if (String(s2.cls) === String(r.cls) && Number(s2.no) === Number(r.no)) {
+              s2.points = r.points;
+              s2.acc = Number(s2.acc || 0) - Number(r.refund || 0);
+            }
+          });
+        }
+        toast('已撤回，退回 ' + r.refund + ' 分（' + esc(r.name) + ' 現有 ' + r.points + ' 分）');
+        renderTab(); renderAdmin();
+      } catch (e) { toast('撤回失敗：' + e.message, true); }
+      finally { try { busyOff(); } catch (e) {} }
+    });
+}
+
 async function loadMore(kind){
   if (LOADING_MORE) { toast('正在載入，請稍等…'); return; }
   LOADING_MORE = true;
